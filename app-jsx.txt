@@ -1,0 +1,674 @@
+import { useState } from "react";
+
+const TEAMS = ["BAU", "Festive & Events", "Growth", "Leadership"];
+const TEAM_MEMBERS = {
+  "BAU": ["Vani", "Sanmeeta", "Anushka", "Vishnu", "Shreedhar"],
+  "Festive & Events": ["Kavin"],
+  "Growth": ["Growth Team"],
+  "Leadership": ["Leadership Team"]
+};
+const ALL_ASSIGNEES = ["Vani", "Sanmeeta", "Anushka", "Vishnu", "Shreedhar", "Kavin", "Growth Team", "Leadership Team"];
+const BANDWIDTH_LIMIT = 9;
+const PROJECT_TYPES = ["BAU", "Festive", "Event", "Growth", "Leadership", "Adhoc"];
+const KANBAN_COLS = ["Planning", "In Progress", "Review", "Delayed", "Delivered", "Retrospect"];
+const SF_OPTIONS = ["Pending", "Approved", "Rejected", "NA"];
+
+const colColors = {
+  "Planning": { bg: "bg-blue-50", border: "border-blue-300", badge: "bg-blue-100 text-blue-700", header: "bg-blue-500" },
+  "In Progress": { bg: "bg-purple-50", border: "border-purple-300", badge: "bg-purple-100 text-purple-700", header: "bg-purple-500" },
+  "Review": { bg: "bg-yellow-50", border: "border-yellow-300", badge: "bg-yellow-100 text-yellow-700", header: "bg-yellow-500" },
+  "Delayed": { bg: "bg-red-50", border: "border-red-300", badge: "bg-red-100 text-red-700", header: "bg-red-500" },
+  "Delivered": { bg: "bg-green-50", border: "border-green-300", badge: "bg-green-100 text-green-700", header: "bg-green-500" },
+  "Retrospect": { bg: "bg-gray-50", border: "border-gray-300", badge: "bg-gray-200 text-gray-700", header: "bg-gray-500" },
+};
+const teamBadge = {
+  "BAU": "bg-indigo-100 text-indigo-700",
+  "Festive & Events": "bg-pink-100 text-pink-700",
+  "Growth": "bg-teal-100 text-teal-700",
+  "Leadership": "bg-orange-100 text-orange-700"
+};
+const typeBadge = {
+  BAU: "bg-indigo-50 text-indigo-600", Festive: "bg-pink-50 text-pink-600",
+  Event: "bg-purple-50 text-purple-600", Growth: "bg-teal-50 text-teal-600",
+  Leadership: "bg-orange-50 text-orange-600", Adhoc: "bg-red-50 text-red-600"
+};
+
+const emptyForm = {
+  projectName: "", projectType: "BAU", team: "BAU", assignee: "Vani", scope: "",
+  figmaLink: "", cpdLink: "", campaignStart: "", campaignEnd: "", deliveryDate: "",
+  briefDate: "", inputClosure: "", wbrLink: "", sfSignoff: "Pending",
+  currentStatus: "Planning", statusDetail: "", delayComments: "", emailSubject: "", isP0: false, isAdhoc: false,
+};
+
+const calcDays = (a, b) => {
+  if (!a || !b) return "—";
+  const diff = Math.ceil((new Date(b) - new Date(a)) / 86400000);
+  return diff >= 0 ? diff + "d" : "—";
+};
+
+const fmt = (n) => n == null ? "—" : Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+const fmtPct = (n) => n == null ? "—" : Number(n).toFixed(2) + "%";
+const fmtCur = (n) => n == null ? "—" : "₹" + Number(n).toLocaleString("en-IN", { maximumFractionDigits: 0 });
+
+const MOCK_METRICS = {
+  "Summer Sale Banner": [
+    { date: "2026-04-05", day: "Sun", impressions: 412000, clicks: 18540, ctr: 4.50, a2cs: 9270, a2cPct: 50.0, orders: 1854, gmv: 5562000, gsv: 4449600, qty: 2318, aov: 3000, gmvPerImp: 13.5, amv: 4200000, contribution: 12.4, platformNuOrders: 741 },
+    { date: "2026-04-06", day: "Mon", impressions: 389000, clicks: 15956, ctr: 4.10, a2cs: 7978, a2cPct: 50.0, orders: 1596, gmv: 4788000, gsv: 3830400, qty: 1995, aov: 3000, gmvPerImp: 12.3, amv: 3600000, contribution: 10.8, platformNuOrders: 638 },
+    { date: "2026-04-07", day: "Tue", impressions: 425000, clicks: 19125, ctr: 4.50, a2cs: 9563, a2cPct: 50.0, orders: 1913, gmv: 5739000, gsv: 4591200, qty: 2391, aov: 3000, gmvPerImp: 13.5, amv: 4300000, contribution: 12.9, platformNuOrders: 765 },
+  ],
+  "Easter Festive Campaign": [
+    { date: "2026-04-10", day: "Fri", impressions: 620000, clicks: 37200, ctr: 6.00, a2cs: 18600, a2cPct: 50.0, orders: 3720, gmv: 13392000, gsv: 10713600, qty: 4650, aov: 3600, gmvPerImp: 21.6, amv: 10000000, contribution: 18.2, platformNuOrders: 1488 },
+    { date: "2026-04-11", day: "Sat", impressions: 780000, clicks: 54600, ctr: 7.00, a2cs: 27300, a2cPct: 50.0, orders: 5460, gmv: 19656000, gsv: 15724800, qty: 6825, aov: 3600, gmvPerImp: 25.2, amv: 14800000, contribution: 21.5, platformNuOrders: 2184 },
+  ],
+  "Growth Notification Push": [
+    { date: "2026-04-12", day: "Sun", impressions: 190000, clicks: 7600, ctr: 4.00, a2cs: 3800, a2cPct: 50.0, orders: 760, gmv: 1520000, gsv: 1216000, qty: 950, aov: 2000, gmvPerImp: 8.0, amv: 1140000, contribution: 4.2, platformNuOrders: 304 },
+  ],
+  "Flash Sale Widget": [
+    { date: "2026-03-28", day: "Sat", impressions: 510000, clicks: 30600, ctr: 6.00, a2cs: 15300, a2cPct: 50.0, orders: 3060, gmv: 7344000, gsv: 5875200, qty: 3825, aov: 2400, gmvPerImp: 14.4, amv: 5500000, contribution: 9.8, platformNuOrders: 1224 },
+  ],
+  "App Onboarding Revamp": [
+    { date: "2026-03-01", day: "Sun", impressions: 300000, clicks: 12000, ctr: 4.00, a2cs: 6000, a2cPct: 50.0, orders: 1200, gmv: 3600000, gsv: 2880000, qty: 1500, aov: 3000, gmvPerImp: 12.0, amv: 2700000, contribution: 7.1, platformNuOrders: 480 },
+  ],
+  "Q1 Retrospect Review": [],
+};
+
+const SAMPLE = [
+  { id: 1, projectName: "Summer Sale Banner", projectType: "BAU", team: "BAU", assignee: "Vani", scope: "Homepage + App", figmaLink: "https://figma.com", cpdLink: "", campaignStart: "2026-04-05", campaignEnd: "2026-04-20", deliveryDate: "2026-04-04", briefDate: "2026-03-25", inputClosure: "2026-04-01", wbrLink: "", sfSignoff: "Approved", currentStatus: "In Progress", statusDetail: "Designs under review", delayComments: "", emailSubject: "[BAU] Summer Sale - Homepage Banner", isP0: true, isAdhoc: false },
+  { id: 2, projectName: "Easter Festive Campaign", projectType: "Festive", team: "Festive & Events", assignee: "Kavin", scope: "Full App Takeover", figmaLink: "", cpdLink: "https://cpd.com", campaignStart: "2026-04-10", campaignEnd: "2026-04-15", deliveryDate: "2026-04-09", briefDate: "2026-03-28", inputClosure: "2026-04-05", wbrLink: "https://wbr.com", sfSignoff: "Pending", currentStatus: "Review", statusDetail: "Awaiting SF sign-off", delayComments: "", emailSubject: "[Festive] Easter - Full App", isP0: true, isAdhoc: false },
+  { id: 3, projectName: "Growth Notification Push", projectType: "Growth", team: "Growth", assignee: "Growth Team", scope: "Push + In-App", figmaLink: "", cpdLink: "", campaignStart: "2026-04-12", campaignEnd: "2026-04-14", deliveryDate: "2026-04-11", briefDate: "2026-04-01", inputClosure: "2026-04-08", wbrLink: "", sfSignoff: "NA", currentStatus: "Planning", statusDetail: "", delayComments: "", emailSubject: "[Growth] Re-engagement Push", isP0: false, isAdhoc: false },
+  { id: 4, projectName: "Flash Sale Widget", projectType: "Adhoc", team: "BAU", assignee: "Anushka", scope: "Homepage Widget", figmaLink: "", cpdLink: "", campaignStart: "2026-03-28", campaignEnd: "2026-03-30", deliveryDate: "2026-03-27", briefDate: "2026-03-25", inputClosure: "2026-03-26", wbrLink: "", sfSignoff: "Approved", currentStatus: "Delayed", statusDetail: "Delayed due to asset issues", delayComments: "Assets received late from brand team", emailSubject: "[Adhoc] Flash Sale Widget", isP0: false, isAdhoc: true },
+  { id: 5, projectName: "App Onboarding Revamp", projectType: "Leadership", team: "Leadership", assignee: "Leadership Team", scope: "Onboarding Flow", figmaLink: "https://figma.com/onboarding", cpdLink: "", campaignStart: "2026-03-01", campaignEnd: "2026-03-31", deliveryDate: "2026-03-30", briefDate: "2026-02-15", inputClosure: "2026-02-28", wbrLink: "", sfSignoff: "Approved", currentStatus: "Delivered", statusDetail: "Live on production", delayComments: "", emailSubject: "[Leadership] Onboarding Revamp", isP0: false, isAdhoc: false },
+  { id: 6, projectName: "Q1 Retrospect Review", projectType: "BAU", team: "BAU", assignee: "Shreedhar", scope: "All BAU Campaigns", figmaLink: "", cpdLink: "", campaignStart: "2026-04-01", campaignEnd: "2026-04-03", deliveryDate: "2026-04-03", briefDate: "2026-03-30", inputClosure: "2026-04-01", wbrLink: "https://wbr.com/q1", sfSignoff: "NA", currentStatus: "Retrospect", statusDetail: "Deck being prepared", delayComments: "", emailSubject: "[Retrospect] Q1 BAU Review", isP0: false, isAdhoc: false },
+];
+
+function TeamBarChart({ projects }) {
+  const [assigneeFilters, setAssigneeFilters] = useState({ BAU: "All", "Festive & Events": "All", Growth: "All", Leadership: "All" });
+  const totalAll = projects.length;
+  return (
+    <div className="bg-white rounded-xl p-5 shadow-sm">
+      <h3 className="font-bold text-gray-700 mb-3">Campaigns by Team</h3>
+      {TEAMS.map(t => {
+        const teamProjects = projects.filter(p => p.team === t);
+        const assignees = ["All", ...Array.from(new Set(teamProjects.map(p => p.assignee)))];
+        const sel = assigneeFilters[t];
+        const cnt = teamProjects.filter(p => sel === "All" || p.assignee === sel).length;
+        const pct = totalAll ? Math.round((cnt / totalAll) * 100) : 0;
+        return (
+          <div key={t} className="mb-4">
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <span className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${teamBadge[t]}`}>{t}</span>
+              <select value={sel} onChange={e => setAssigneeFilters(f => ({ ...f, [t]: e.target.value }))} className="border border-gray-200 rounded px-1.5 py-0.5 text-xs text-gray-600 focus:outline-none focus:ring-1 focus:ring-indigo-300">
+                {assignees.map(a => <option key={a}>{a}</option>)}
+              </select>
+              <span className="text-xs text-gray-500 whitespace-nowrap">{cnt} campaign{cnt !== 1 ? "s" : ""}</span>
+            </div>
+            <div className="bg-gray-100 rounded-full h-2.5">
+              <div className="bg-indigo-500 h-2.5 rounded-full transition-all duration-300" style={{ width: `${pct}%` }} />
+            </div>
+            {sel !== "All" && (
+              <div className="mt-1 flex flex-wrap gap-1">
+                {teamProjects.filter(p => p.assignee === sel).map(p => (
+                  <span key={p.id} className="text-xs bg-indigo-50 text-indigo-600 px-1.5 py-0.5 rounded border border-indigo-100">{p.projectName}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function BandwidthTracker({ projects }) {
+  return (
+    <div className="bg-white rounded-xl p-5 shadow-sm mt-6">
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h3 className="font-bold text-gray-700">Assignee Bandwidth</h3>
+          <p className="text-xs text-gray-400 mt-0.5">Standard bandwidth = {BANDWIDTH_LIMIT} campaigns. Above this = crunched 🔴</p>
+        </div>
+        <div className="flex gap-3 text-xs">
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-green-400 inline-block"></span> OK (≤{BANDWIDTH_LIMIT})</span>
+          <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-400 inline-block"></span> Crunched (&gt;{BANDWIDTH_LIMIT})</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-4 gap-3">
+        {ALL_ASSIGNEES.map(a => {
+          const assigned = projects.filter(p => p.assignee === a);
+          const cnt = assigned.length;
+          const crunched = cnt > BANDWIDTH_LIMIT;
+          const pct = Math.min(Math.round((cnt / (BANDWIDTH_LIMIT + 4)) * 100), 100);
+          const limitPct = Math.round((BANDWIDTH_LIMIT / (BANDWIDTH_LIMIT + 4)) * 100);
+          const statusMap = {};
+          assigned.forEach(p => { statusMap[p.currentStatus] = (statusMap[p.currentStatus] || 0) + 1; });
+          return (
+            <div key={a} className={`rounded-xl border p-3 ${crunched ? "border-red-200 bg-red-50" : "border-gray-100 bg-gray-50"}`}>
+              <div className="flex items-center justify-between mb-1">
+                <span className="font-semibold text-gray-800 text-xs">{a}</span>
+                <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${crunched ? "bg-red-100 text-red-600" : "bg-green-100 text-green-600"}`}>
+                  {cnt}/{BANDWIDTH_LIMIT}{crunched ? " 🔴" : " ✅"}
+                </span>
+              </div>
+              <div className="relative bg-gray-200 rounded-full h-3 mb-2">
+                <div className={`h-3 rounded-full transition-all ${crunched ? "bg-red-400" : "bg-green-400"}`} style={{ width: `${pct}%` }} />
+                <div className="absolute top-0 bottom-0 w-0.5 bg-gray-500 opacity-50" style={{ left: `${limitPct}%` }} />
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {Object.entries(statusMap).map(([s, n]) => (
+                  <span key={s} className={`text-xs px-1.5 py-0.5 rounded ${colColors[s]?.badge || "bg-gray-100 text-gray-600"}`}>{s}: {n}</span>
+                ))}
+                {cnt === 0 && <span className="text-xs text-gray-400">No campaigns</span>}
+              </div>
+              {crunched && <div className="mt-2 text-xs text-red-500 font-medium">⚠️ {cnt - BANDWIDTH_LIMIT} over capacity</div>}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function MetricsPanel({ projectName }) {
+  const rows = MOCK_METRICS[projectName] || [];
+  if (rows.length === 0) return <div className="text-xs text-gray-400 italic py-4 text-center">No performance data available for this campaign.</div>;
+
+  const totals = rows.reduce((acc, r) => ({
+    impressions: acc.impressions + r.impressions, clicks: acc.clicks + r.clicks,
+    a2cs: acc.a2cs + r.a2cs, orders: acc.orders + r.orders, gmv: acc.gmv + r.gmv,
+    gsv: acc.gsv + r.gsv, qty: acc.qty + r.qty, amv: acc.amv + r.amv,
+    platformNuOrders: acc.platformNuOrders + r.platformNuOrders,
+  }), { impressions: 0, clicks: 0, a2cs: 0, orders: 0, gmv: 0, gsv: 0, qty: 0, amv: 0, platformNuOrders: 0 });
+
+  const avgCtr = rows.reduce((s, r) => s + r.ctr, 0) / rows.length;
+  const avgA2cPct = rows.reduce((s, r) => s + r.a2cPct, 0) / rows.length;
+  const avgAov = totals.orders ? totals.gmv / totals.orders : 0;
+  const avgGmvPerImp = totals.impressions ? totals.gmv / totals.impressions : 0;
+  const avgContribution = rows.reduce((s, r) => s + r.contribution, 0) / rows.length;
+
+  const summaryCards = [
+    { label: "Impressions", val: fmt(totals.impressions), color: "border-blue-400", icon: "👁️" },
+    { label: "Clicks", val: fmt(totals.clicks), color: "border-indigo-400", icon: "🖱️" },
+    { label: "CTR%", val: fmtPct(avgCtr), color: "border-purple-400", icon: "📊" },
+    { label: "A2Cs", val: fmt(totals.a2cs), color: "border-yellow-400", icon: "🛒" },
+    { label: "A2C%", val: fmtPct(avgA2cPct), color: "border-orange-400", icon: "%" },
+    { label: "Orders", val: fmt(totals.orders), color: "border-green-400", icon: "📦" },
+    { label: "GMV", val: fmtCur(totals.gmv), color: "border-emerald-500", icon: "💰" },
+    { label: "GSV", val: fmtCur(totals.gsv), color: "border-teal-400", icon: "💵" },
+    { label: "Qty", val: fmt(totals.qty), color: "border-cyan-400", icon: "🔢" },
+    { label: "AOV", val: fmtCur(avgAov), color: "border-sky-400", icon: "📈" },
+    { label: "GMV/Imp", val: fmtCur(avgGmvPerImp), color: "border-violet-400", icon: "⚡" },
+    { label: "AMV", val: fmtCur(totals.amv), color: "border-pink-400", icon: "🎯" },
+    { label: "Avg Contribution%", val: fmtPct(avgContribution), color: "border-rose-400", icon: "🏷️" },
+    { label: "Platform NU Orders", val: fmt(totals.platformNuOrders), color: "border-amber-400", icon: "🆕" },
+  ];
+
+  return (
+    <div>
+      <div className="flex items-center gap-2 mb-3">
+        <span className="text-xs font-bold text-gray-500 uppercase tracking-wide">Performance Summary</span>
+        <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">{rows.length} day{rows.length > 1 ? "s" : ""} of data</span>
+        <span className="text-xs bg-yellow-50 text-yellow-600 border border-yellow-200 px-2 py-0.5 rounded-full">📋 Mock data — connect Google Sheet to go live</span>
+      </div>
+      <div className="grid grid-cols-7 gap-2 mb-4">
+        {summaryCards.map(c => (
+          <div key={c.label} className={`bg-white border-l-2 ${c.color} rounded-lg p-2 shadow-sm`}>
+            <div className="text-xs text-gray-400 leading-tight">{c.icon} {c.label}</div>
+            <div className="font-bold text-gray-800 text-xs mt-0.5">{c.val}</div>
+          </div>
+        ))}
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs min-w-max">
+          <thead className="bg-indigo-50">
+            <tr>
+              {["Date","Day","Impressions","Clicks","CTR%","A2Cs","A2C%","Orders","GMV","GSV","Qty","AOV","GMV/Imp","AMV","Contribution%","Platform NU Orders"].map(h => (
+                <th key={h} className="text-left px-2 py-1.5 text-indigo-600 font-semibold whitespace-nowrap">{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {rows.map((r, i) => (
+              <tr key={i} className="hover:bg-gray-50">
+                <td className="px-2 py-1.5 text-gray-600 whitespace-nowrap">{r.date}</td>
+                <td className="px-2 py-1.5 text-gray-500">{r.day}</td>
+                <td className="px-2 py-1.5 font-medium text-blue-600">{fmt(r.impressions)}</td>
+                <td className="px-2 py-1.5 font-medium text-indigo-600">{fmt(r.clicks)}</td>
+                <td className="px-2 py-1.5 font-medium text-purple-600">{fmtPct(r.ctr)}</td>
+                <td className="px-2 py-1.5 text-yellow-600">{fmt(r.a2cs)}</td>
+                <td className="px-2 py-1.5 text-orange-600">{fmtPct(r.a2cPct)}</td>
+                <td className="px-2 py-1.5 font-medium text-green-600">{fmt(r.orders)}</td>
+                <td className="px-2 py-1.5 font-medium text-emerald-600">{fmtCur(r.gmv)}</td>
+                <td className="px-2 py-1.5 text-teal-600">{fmtCur(r.gsv)}</td>
+                <td className="px-2 py-1.5 text-cyan-600">{fmt(r.qty)}</td>
+                <td className="px-2 py-1.5 text-sky-600">{fmtCur(r.aov)}</td>
+                <td className="px-2 py-1.5 text-violet-600">{fmtCur(r.gmvPerImp)}</td>
+                <td className="px-2 py-1.5 text-pink-600">{fmtCur(r.amv)}</td>
+                <td className="px-2 py-1.5 text-rose-600">{fmtPct(r.contribution)}</td>
+                <td className="px-2 py-1.5 text-amber-600">{fmt(r.platformNuOrders)}</td>
+              </tr>
+            ))}
+            <tr className="bg-indigo-50 font-bold">
+              <td className="px-2 py-1.5 text-indigo-700" colSpan={2}>TOTAL / AVG</td>
+              <td className="px-2 py-1.5 text-blue-700">{fmt(totals.impressions)}</td>
+              <td className="px-2 py-1.5 text-indigo-700">{fmt(totals.clicks)}</td>
+              <td className="px-2 py-1.5 text-purple-700">{fmtPct(avgCtr)}</td>
+              <td className="px-2 py-1.5 text-yellow-700">{fmt(totals.a2cs)}</td>
+              <td className="px-2 py-1.5 text-orange-700">{fmtPct(avgA2cPct)}</td>
+              <td className="px-2 py-1.5 text-green-700">{fmt(totals.orders)}</td>
+              <td className="px-2 py-1.5 text-emerald-700">{fmtCur(totals.gmv)}</td>
+              <td className="px-2 py-1.5 text-teal-700">{fmtCur(totals.gsv)}</td>
+              <td className="px-2 py-1.5 text-cyan-700">{fmt(totals.qty)}</td>
+              <td className="px-2 py-1.5 text-sky-700">{fmtCur(avgAov)}</td>
+              <td className="px-2 py-1.5 text-violet-700">{fmtCur(avgGmvPerImp)}</td>
+              <td className="px-2 py-1.5 text-pink-700">{fmtCur(totals.amv)}</td>
+              <td className="px-2 py-1.5 text-rose-700">{fmtPct(avgContribution)}</td>
+              <td className="px-2 py-1.5 text-amber-700">{fmt(totals.platformNuOrders)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  const [projects, setProjects] = useState(SAMPLE);
+  const [view, setView] = useState("dashboard");
+  const [modal, setModal] = useState(null);
+  const [form, setForm] = useState(emptyForm);
+  const [filterTeam, setFilterTeam] = useState("All");
+  const [filterType, setFilterType] = useState("All");
+  const [search, setSearch] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(null);
+  const [expandedMetrics, setExpandedMetrics] = useState({});
+
+  const filtered = projects.filter(p => {
+    const tMatch = filterTeam === "All" || p.team === filterTeam;
+    const tyMatch = filterType === "All" || p.projectType === filterType;
+    const sMatch = !search || p.projectName.toLowerCase().includes(search.toLowerCase()) || p.assignee.toLowerCase().includes(search.toLowerCase());
+    return tMatch && tyMatch && sMatch;
+  });
+
+  const stats = {
+    total: projects.length,
+    inProgress: projects.filter(p => p.currentStatus === "In Progress").length,
+    delivered: projects.filter(p => p.currentStatus === "Delivered").length,
+    delayed: projects.filter(p => p.currentStatus === "Delayed").length,
+    atRisk: projects.filter(p => {
+      if (!p.deliveryDate) return false;
+      const diff = Math.ceil((new Date(p.deliveryDate) - new Date()) / 86400000);
+      return diff <= 2 && diff >= 0 && p.currentStatus !== "Delivered";
+    }).length,
+    p0: projects.filter(p => p.isP0).length,
+    adhoc: projects.filter(p => p.isAdhoc).length,
+    dataSheet: projects.length,
+  };
+
+  const openAdd = () => { setForm(emptyForm); setModal("add"); };
+  const openEdit = (p) => { setForm({ ...p }); setModal("edit"); };
+  const closeModal = () => { setModal(null); setForm(emptyForm); };
+  const save = () => {
+    if (!form.projectName.trim()) return;
+    if (modal === "add") setProjects(ps => [...ps, { ...form, id: Date.now() }]);
+    else setProjects(ps => ps.map(p => p.id === form.id ? { ...form } : p));
+    closeModal();
+  };
+  const del = (id) => { setProjects(ps => ps.filter(p => p.id !== id)); setConfirmDelete(null); };
+  const moveCard = (id, col) => setProjects(ps => ps.map(p => p.id === id ? { ...p, currentStatus: col } : p));
+  const setF = (k, v) => setForm(f => ({ ...f, [k]: v }));
+  const days = calcDays(form.briefDate, form.deliveryDate);
+  const toggleMetrics = (id) => setExpandedMetrics(e => ({ ...e, [id]: !e[id] }));
+
+  const StatCard = ({ label, value, color, icon }) => (
+    <div className={`bg-white rounded-xl p-4 border-l-4 ${color} shadow-sm flex items-center gap-3`}>
+      <div className="text-2xl">{icon}</div>
+      <div>
+        <div className="text-2xl font-bold text-gray-800">{value}</div>
+        <div className="text-xs text-gray-500">{label}</div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-100 font-sans text-sm">
+      <div className="bg-white border-b border-gray-200 px-6 py-3 flex items-center justify-between sticky top-0 z-40 shadow-sm">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-indigo-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">VM</div>
+          <div>
+            <div className="font-bold text-gray-800 leading-tight">Visual Merchandising</div>
+            <div className="text-xs text-gray-400">Campaign Command Center</div>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {[{ id: "dashboard", label: "📊 Dashboard" }, { id: "kanban", label: "🗂 Kanban" }, { id: "list", label: "📋 List" }, { id: "datasheet", label: "🗃 Data Sheet" }].map(v => (
+            <button key={v.id} onClick={() => setView(v.id)} className={`px-4 py-1.5 rounded-full text-xs font-semibold transition ${view === v.id ? "bg-indigo-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{v.label}</button>
+          ))}
+          <button onClick={openAdd} className="ml-2 bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-1.5 rounded-full text-xs font-bold transition">+ New Campaign</button>
+        </div>
+      </div>
+
+      <div className="bg-white border-b border-gray-100 px-6 py-2 flex items-center gap-3 flex-wrap">
+        <input value={search} onChange={e => setSearch(e.target.value)} placeholder="🔍 Search campaigns..." className="border border-gray-200 rounded-lg px-3 py-1.5 text-xs w-48 focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+        <div className="flex gap-1 flex-wrap">
+          {["All", ...TEAMS].map(t => (
+            <button key={t} onClick={() => setFilterTeam(t)} className={`px-3 py-1 rounded-full text-xs font-medium transition ${filterTeam === t ? "bg-indigo-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{t}</button>
+          ))}
+        </div>
+        <div className="flex gap-1 flex-wrap">
+          {["All", ...PROJECT_TYPES].map(t => (
+            <button key={t} onClick={() => setFilterType(t)} className={`px-2 py-1 rounded-full text-xs font-medium transition ${filterType === t ? "bg-pink-500 text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"}`}>{t}</button>
+          ))}
+        </div>
+      </div>
+
+      <div className="p-6">
+        {view === "dashboard" && (
+          <div>
+            <div className="grid grid-cols-4 gap-4 mb-6">
+              <StatCard label="Total Campaigns" value={stats.total} color="border-indigo-400" icon="📁" />
+              <StatCard label="In Progress" value={stats.inProgress} color="border-purple-400" icon="⚙️" />
+              <StatCard label="Delivered" value={stats.delivered} color="border-green-400" icon="✅" />
+              <StatCard label="Delayed" value={stats.delayed} color="border-red-400" icon="⏰" />
+            </div>
+            <div className="grid grid-cols-4 gap-4 mb-6">
+              <StatCard label="At Risk" value={stats.atRisk} color="border-orange-400" icon="⚠️" />
+              <StatCard label="P0 Campaigns" value={stats.p0} color="border-rose-500" icon="🔴" />
+              <StatCard label="Adhoc" value={stats.adhoc} color="border-yellow-400" icon="⚡" />
+              <StatCard label="Data Sheet" value={stats.dataSheet} color="border-cyan-400" icon="🗃️" />
+            </div>
+            <div className="grid grid-cols-2 gap-6">
+              <TeamBarChart projects={projects} />
+              <div className="bg-white rounded-xl p-5 shadow-sm">
+                <h3 className="font-bold text-gray-700 mb-3">Status Distribution</h3>
+                {KANBAN_COLS.map(s => {
+                  const cnt = projects.filter(p => p.currentStatus === s).length;
+                  const pct = projects.length ? Math.round((cnt / projects.length) * 100) : 0;
+                  const c = colColors[s];
+                  return (
+                    <div key={s} className="mb-2 flex items-center gap-2">
+                      <span className={`text-xs px-2 py-0.5 rounded-full font-medium w-24 text-center ${c.badge}`}>{s}</span>
+                      <div className="flex-1 bg-gray-100 rounded-full h-2">
+                        <div className={`${c.header} h-2 rounded-full`} style={{ width: `${pct}%` }} />
+                      </div>
+                      <span className="text-xs text-gray-500 w-4">{cnt}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <BandwidthTracker projects={projects} />
+            {(stats.p0 > 0 || stats.atRisk > 0) && (
+              <div className="mt-6 bg-white rounded-xl p-5 shadow-sm">
+                <h3 className="font-bold text-gray-700 mb-3">🔴 P0 & At-Risk Campaigns</h3>
+                <table className="w-full text-xs">
+                  <thead className="bg-gray-50">
+                    <tr>{["Campaign","Team","Assignee","Delivery Date","Status","Flag"].map(h => <th key={h} className="text-left px-3 py-2 text-gray-500 font-semibold">{h}</th>)}</tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-50">
+                    {projects.filter(p => p.isP0 || (p.deliveryDate && Math.ceil((new Date(p.deliveryDate) - new Date()) / 86400000) <= 2 && p.currentStatus !== "Delivered")).map(p => (
+                      <tr key={p.id} className="hover:bg-gray-50">
+                        <td className="px-3 py-2 font-medium text-gray-700">{p.projectName}</td>
+                        <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full text-xs ${teamBadge[p.team]}`}>{p.team}</span></td>
+                        <td className="px-3 py-2 text-gray-600">{p.assignee}</td>
+                        <td className="px-3 py-2 text-gray-600">{p.deliveryDate || "—"}</td>
+                        <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full ${colColors[p.currentStatus]?.badge}`}>{p.currentStatus}</span></td>
+                        <td className="px-3 py-2">{p.isP0 && <span className="text-red-500 font-bold mr-1">P0</span>}{p.isAdhoc && <span className="text-yellow-500 font-bold">Adhoc</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+
+        {view === "kanban" && (
+          <div className="flex gap-4 overflow-x-auto pb-4">
+            {KANBAN_COLS.map(col => {
+              const cards = filtered.filter(p => p.currentStatus === col);
+              const c = colColors[col];
+              return (
+                <div key={col} className="flex-shrink-0 w-72">
+                  <div className={`${c.header} text-white px-3 py-2 rounded-t-xl flex items-center justify-between`}>
+                    <span className="font-bold text-sm">{col}</span>
+                    <span className="bg-white bg-opacity-30 text-white text-xs px-2 py-0.5 rounded-full">{cards.length}</span>
+                  </div>
+                  <div className={`${c.bg} border ${c.border} border-t-0 rounded-b-xl min-h-64 p-2 space-y-2`}>
+                    {cards.length === 0 && <div className="text-center text-gray-400 text-xs py-6">No campaigns</div>}
+                    {cards.map(p => (
+                      <div key={p.id} className="bg-white rounded-lg shadow-sm p-3 border border-gray-100 hover:shadow-md transition">
+                        <div className="flex items-start justify-between mb-1">
+                          <div className="font-semibold text-gray-800 text-xs leading-tight flex-1">{p.projectName}</div>
+                          <div className="flex gap-1 ml-1">{p.isP0 && <span className="text-red-500 text-xs font-bold">P0</span>}{p.isAdhoc && <span className="text-yellow-500 text-xs font-bold">⚡</span>}</div>
+                        </div>
+                        <div className="flex gap-1 flex-wrap mb-2">
+                          <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${teamBadge[p.team]}`}>{p.team}</span>
+                          <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${typeBadge[p.projectType]}`}>{p.projectType}</span>
+                        </div>
+                        <div className="text-xs text-gray-500 mb-1">👤 {p.assignee}</div>
+                        {p.scope && <div className="text-xs text-gray-400 mb-1 truncate">📐 {p.scope}</div>}
+                        {p.campaignStart && <div className="text-xs text-gray-400">📅 {p.campaignStart} → {p.campaignEnd || "?"}</div>}
+                        {p.deliveryDate && <div className="text-xs text-gray-400">🚀 Deliver: {p.deliveryDate}</div>}
+                        {p.sfSignoff !== "NA" && <div className={`text-xs mt-1 font-medium ${p.sfSignoff === "Approved" ? "text-green-600" : p.sfSignoff === "Rejected" ? "text-red-600" : "text-yellow-600"}`}>SF: {p.sfSignoff}</div>}
+                        {p.statusDetail && <div className="text-xs text-gray-500 mt-1 italic truncate">"{p.statusDetail}"</div>}
+                        {p.delayComments && <div className="text-xs text-red-400 mt-1 truncate">⚠️ {p.delayComments}</div>}
+                        <div className="flex gap-1 mt-2 pt-2 border-t border-gray-100 flex-wrap">
+                          {p.figmaLink && <a href={p.figmaLink} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline">Figma</a>}
+                          {p.cpdLink && <a href={p.cpdLink} target="_blank" rel="noreferrer" className="text-xs text-pink-500 hover:underline">CPD</a>}
+                          {p.wbrLink && <a href={p.wbrLink} target="_blank" rel="noreferrer" className="text-xs text-teal-500 hover:underline">WBR</a>}
+                        </div>
+                        <div className="flex gap-1 mt-2">
+                          <select value={p.currentStatus} onChange={e => moveCard(p.id, e.target.value)} className="flex-1 text-xs border border-gray-200 rounded px-1 py-0.5 focus:outline-none">
+                            {KANBAN_COLS.map(c => <option key={c}>{c}</option>)}
+                          </select>
+                          <button onClick={() => openEdit(p)} className="text-xs text-indigo-500 hover:text-indigo-700 px-1">✏️</button>
+                          <button onClick={() => setConfirmDelete(p.id)} className="text-xs text-red-400 hover:text-red-600 px-1">🗑</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {view === "list" && (
+          <div className="bg-white rounded-xl shadow-sm overflow-auto">
+            <table className="w-full text-xs min-w-max">
+              <thead className="bg-gray-50 border-b">
+                <tr>{["Project","Type","Team","Assignee","Scope","Status","Delivery","Campaign","Brief Date","Input Closure","Exec Days","SF Signoff","Flags","Links","Actions"].map(h => (
+                  <th key={h} className="text-left px-3 py-2.5 text-gray-500 font-semibold whitespace-nowrap">{h}</th>
+                ))}</tr>
+              </thead>
+              <tbody className="divide-y divide-gray-50">
+                {filtered.length === 0 && <tr><td colSpan={15} className="text-center py-10 text-gray-400">No campaigns found</td></tr>}
+                {filtered.map(p => (
+                  <tr key={p.id} className="hover:bg-indigo-50 transition">
+                    <td className="px-3 py-2"><div className="font-semibold text-gray-800 whitespace-nowrap">{p.projectName}</div>{p.emailSubject && <div className="text-gray-400 truncate max-w-xs">{p.emailSubject}</div>}</td>
+                    <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full font-medium ${typeBadge[p.projectType]}`}>{p.projectType}</span></td>
+                    <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full font-medium ${teamBadge[p.team]}`}>{p.team}</span></td>
+                    <td className="px-3 py-2 whitespace-nowrap">{p.assignee}</td>
+                    <td className="px-3 py-2 text-gray-500 max-w-xs truncate">{p.scope || "—"}</td>
+                    <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full font-medium ${colColors[p.currentStatus]?.badge}`}>{p.currentStatus}</span></td>
+                    <td className="px-3 py-2 whitespace-nowrap">{p.deliveryDate || "—"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{p.campaignStart ? `${p.campaignStart} → ${p.campaignEnd}` : "—"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{p.briefDate || "—"}</td>
+                    <td className="px-3 py-2 whitespace-nowrap">{p.inputClosure || "—"}</td>
+                    <td className="px-3 py-2 text-center font-bold text-indigo-600">{calcDays(p.briefDate, p.deliveryDate)}</td>
+                    <td className="px-3 py-2"><span className={`px-2 py-0.5 rounded-full font-medium ${p.sfSignoff === "Approved" ? "bg-green-100 text-green-700" : p.sfSignoff === "Rejected" ? "bg-red-100 text-red-700" : "bg-gray-100 text-gray-600"}`}>{p.sfSignoff}</span></td>
+                    <td className="px-3 py-2">{p.isP0 && <span className="text-red-500 font-bold mr-1">P0</span>}{p.isAdhoc && <span className="text-yellow-500 font-bold">⚡Adhoc</span>}</td>
+                    <td className="px-3 py-2"><div className="flex gap-2">{p.figmaLink && <a href={p.figmaLink} target="_blank" rel="noreferrer" className="text-indigo-500 hover:underline">Figma</a>}{p.cpdLink && <a href={p.cpdLink} target="_blank" rel="noreferrer" className="text-pink-500 hover:underline">CPD</a>}{p.wbrLink && <a href={p.wbrLink} target="_blank" rel="noreferrer" className="text-teal-500 hover:underline">WBR</a>}</div></td>
+                    <td className="px-3 py-2"><div className="flex gap-2"><button onClick={() => openEdit(p)} className="text-indigo-500 hover:text-indigo-700 font-medium">Edit</button><button onClick={() => setConfirmDelete(p.id)} className="text-red-400 hover:text-red-600 font-medium">Del</button></div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {view === "datasheet" && (
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <h2 className="text-lg font-bold text-gray-800">🗃 Data Sheet</h2>
+                <p className="text-xs text-gray-400 mt-0.5">Full campaign data + performance metrics. Click "📈 View Metrics" to expand.</p>
+              </div>
+              <div className="text-xs text-gray-500 bg-white px-3 py-1.5 rounded-lg border border-gray-200">{filtered.length} records</div>
+            </div>
+            <div className="space-y-3">
+              {filtered.length === 0 && <div className="bg-white rounded-xl p-10 text-center text-gray-400">No campaigns found</div>}
+              {filtered.map((p, idx) => (
+                <div key={p.id} className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-gray-50 border-b border-gray-100">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-xs text-gray-400 font-mono">#{String(idx + 1).padStart(2, "0")}</span>
+                      <span className="font-bold text-gray-800">{p.projectName}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${teamBadge[p.team]}`}>{p.team}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${typeBadge[p.projectType]}`}>{p.projectType}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${colColors[p.currentStatus]?.badge}`}>{p.currentStatus}</span>
+                      {p.isP0 && <span className="text-red-500 text-xs font-bold">🔴 P0</span>}
+                      {p.isAdhoc && <span className="text-yellow-500 text-xs font-bold">⚡ Adhoc</span>}
+                    </div>
+                    <div className="flex gap-2">
+                      <button onClick={() => toggleMetrics(p.id)} className={`text-xs font-semibold border px-2 py-0.5 rounded transition ${expandedMetrics[p.id] ? "bg-indigo-600 text-white border-indigo-600" : "text-indigo-500 border-indigo-200 hover:bg-indigo-50"}`}>
+                        📈 {expandedMetrics[p.id] ? "Hide Metrics" : "View Metrics"}
+                      </button>
+                      <button onClick={() => openEdit(p)} className="text-xs text-indigo-500 hover:text-indigo-700 font-semibold border border-indigo-200 px-2 py-0.5 rounded">✏️ Edit</button>
+                      <button onClick={() => setConfirmDelete(p.id)} className="text-xs text-red-400 hover:text-red-600 font-semibold border border-red-200 px-2 py-0.5 rounded">🗑 Delete</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-4 gap-0 divide-x divide-y divide-gray-100">
+                    {[
+                      { label: "Assignee", val: p.assignee },
+                      { label: "Scope", val: p.scope || "—" },
+                      { label: "Campaign Start", val: p.campaignStart || "—" },
+                      { label: "Campaign End", val: p.campaignEnd || "—" },
+                      { label: "Delivery Date", val: p.deliveryDate || "—" },
+                      { label: "Brief Date", val: p.briefDate || "—" },
+                      { label: "Input Closure", val: p.inputClosure || "—" },
+                      { label: "Exec Days", val: calcDays(p.briefDate, p.deliveryDate), highlight: true },
+                      { label: "SF Signoff", val: p.sfSignoff, color: p.sfSignoff === "Approved" ? "text-green-600" : p.sfSignoff === "Rejected" ? "text-red-600" : "text-yellow-600" },
+                      { label: "Status Detail", val: p.statusDetail || "—" },
+                      { label: "Delay Comments", val: p.delayComments || "—", warn: !!p.delayComments },
+                      { label: "Email Subject", val: p.emailSubject || "—" },
+                    ].map(({ label, val, highlight, color, warn }) => (
+                      <div key={label} className="px-3 py-2">
+                        <div className="text-xs text-gray-400 font-medium mb-0.5">{label}</div>
+                        <div className={`text-xs font-semibold ${highlight ? "text-indigo-600" : warn ? "text-red-500" : color || "text-gray-700"} truncate`}>{val}</div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="flex gap-4 px-4 py-2 border-t border-gray-50 bg-gray-50">
+                    {p.figmaLink && <a href={p.figmaLink} target="_blank" rel="noreferrer" className="text-xs text-indigo-500 hover:underline font-medium">🎨 Figma</a>}
+                    {p.cpdLink && <a href={p.cpdLink} target="_blank" rel="noreferrer" className="text-xs text-pink-500 hover:underline font-medium">📄 CPD</a>}
+                    {p.wbrLink && <a href={p.wbrLink} target="_blank" rel="noreferrer" className="text-xs text-teal-500 hover:underline font-medium">📊 WBR</a>}
+                    {!p.figmaLink && !p.cpdLink && !p.wbrLink && <span className="text-xs text-gray-300">No links added</span>}
+                  </div>
+                  {expandedMetrics[p.id] && (
+                    <div className="px-4 pb-4 pt-2 border-t border-indigo-100 bg-indigo-50">
+                      <MetricsPanel projectName={p.projectName} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {modal && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl my-4">
+            <div className="bg-indigo-600 text-white px-6 py-4 rounded-t-2xl flex items-center justify-between">
+              <h2 className="font-bold text-base">{modal === "add" ? "➕ New Campaign" : "✏️ Edit Campaign"}</h2>
+              <button onClick={closeModal} className="text-white hover:text-indigo-200 text-xl">×</button>
+            </div>
+            <div className="p-6 overflow-y-auto max-h-[75vh]">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Project Name *</label>
+                  <input value={form.projectName} onChange={e => setF("projectName", e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="Campaign name" />
+                </div>
+                {[{ label: "Project Type", key: "projectType", opts: PROJECT_TYPES }, { label: "Team", key: "team", opts: TEAMS }, { label: "Current Status", key: "currentStatus", opts: KANBAN_COLS }, { label: "SF Signoff", key: "sfSignoff", opts: SF_OPTIONS }].map(({ label, key, opts }) => (
+                  <div key={key}>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">{label}</label>
+                    <select value={form[key]} onChange={e => { setF(key, e.target.value); if (key === "team") setF("assignee", TEAM_MEMBERS[e.target.value][0]); }} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                      {opts.map(o => <option key={o}>{o}</option>)}
+                    </select>
+                  </div>
+                ))}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Assignee</label>
+                  <select value={form.assignee} onChange={e => setF("assignee", e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300">
+                    {TEAM_MEMBERS[form.team].map(m => <option key={m}>{m}</option>)}
+                  </select>
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Scope</label>
+                  <input value={form.scope} onChange={e => setF("scope", e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="e.g. Homepage + App Banner" />
+                </div>
+                {[{ label: "Figma Link", key: "figmaLink", ph: "https://figma.com/..." }, { label: "CPD Link", key: "cpdLink", ph: "https://..." }, { label: "WBR Link", key: "wbrLink", ph: "https://..." }].map(({ label, key, ph }) => (
+                  <div key={key}>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">{label}</label>
+                    <input value={form[key]} onChange={e => setF(key, e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder={ph} />
+                  </div>
+                ))}
+                {[{ label: "Campaign Start Date", key: "campaignStart" }, { label: "Campaign End Date", key: "campaignEnd" }, { label: "Delivery Date", key: "deliveryDate" }, { label: "Brief Date", key: "briefDate" }, { label: "Input Closure Date", key: "inputClosure" }].map(({ label, key }) => (
+                  <div key={key}>
+                    <label className="block text-xs font-semibold text-gray-500 mb-1">{label}</label>
+                    <input type="date" value={form[key]} onChange={e => setF(key, e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+                  </div>
+                ))}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Time for Execution (Days)</label>
+                  <div className="border border-gray-200 rounded-lg px-3 py-2 text-sm bg-gray-50 font-semibold text-indigo-600">{days}</div>
+                  <div className="text-xs text-gray-400 mt-0.5">Auto-calculated: Brief → Delivery</div>
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Email Subject Line</label>
+                  <input value={form.emailSubject} onChange={e => setF("emailSubject", e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="e.g. [BAU] Summer Sale - Homepage Banner" />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Status Detail</label>
+                  <input value={form.statusDetail} onChange={e => setF("statusDetail", e.target.value)} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" placeholder="Brief status note..." />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-gray-500 mb-1">Comments on Delay</label>
+                  <textarea value={form.delayComments} onChange={e => setF("delayComments", e.target.value)} rows={2} className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300 resize-none" placeholder="Reason for delay (if applicable)..." />
+                </div>
+                <div className="col-span-2 flex gap-6">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={form.isP0} onChange={e => setF("isP0", e.target.checked)} className="w-4 h-4 accent-red-500" />
+                    <span className="text-sm font-semibold text-red-600">🔴 Mark as P0</span>
+                  </label>
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" checked={form.isAdhoc} onChange={e => setF("isAdhoc", e.target.checked)} className="w-4 h-4 accent-yellow-500" />
+                    <span className="text-sm font-semibold text-yellow-600">⚡ Mark as Adhoc</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-6 py-4 border-t border-gray-100">
+              <button onClick={closeModal} className="px-5 py-2 text-sm border border-gray-200 rounded-lg text-gray-600 hover:bg-gray-50">Cancel</button>
+              <button onClick={save} className="px-5 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-semibold">{modal === "add" ? "Add Campaign" : "Save Changes"}</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 bg-black bg-opacity-40 flex items-center justify-center z-50">
+          <div className="bg-white rounded-2xl shadow-xl p-6 max-w-sm w-full mx-4">
+            <div className="text-lg font-bold text-gray-800 mb-2">Delete Campaign?</div>
+            <p className="text-sm text-gray-500 mb-4">This action cannot be undone.</p>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => setConfirmDelete(null)} className="px-4 py-2 border border-gray-200 rounded-lg text-sm text-gray-600">Cancel</button>
+              <button onClick={() => del(confirmDelete)} className="px-4 py-2 bg-red-500 hover:bg-red-600 text-white rounded-lg text-sm font-semibold">Delete</button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
